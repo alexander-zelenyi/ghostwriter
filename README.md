@@ -29,9 +29,13 @@ cd agent
 uv sync
 cp .env.example .env              # then fill in the values
 uv run pytest                     # tests run on a fake model, no API key needed
-uv run python scripts/chat.py     # talk to the agent in the terminal
+uv run python scripts/chat.py     # terminal chat with Markdown replies
 uv run fastapi dev                # HTTP API with reload; docs at http://127.0.0.1:8000/docs
 ```
+
+The terminal chat calls the agent directly using `agent/.env`. Press **Enter** to send
+a message or type `/exit` to quit. For a multiline message, enter `/multi`, type or
+paste the text, then enter a single `.` on its own line to send it.
 
 Without the FastAPI CLI: `uv run uvicorn ghostwriter_agent.api.app:create_app --factory`.
 
