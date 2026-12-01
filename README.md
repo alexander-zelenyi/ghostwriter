@@ -39,6 +39,15 @@ paste the text, then enter a single `.` on its own line to send it.
 
 Without the FastAPI CLI: `uv run uvicorn ghostwriter_agent.api.app:create_app --factory`.
 
+To keep conversation checkpoints across restarts, set `DATABASE_URL` in `agent/.env`.
+Create the PostgreSQL database and login first, then run `AsyncPostgresSaver.setup()`
+against that database before starting the agent. For local PostgreSQL on Windows,
+start the HTTP API from `agent/` with a selector event loop:
+
+```bash
+uv run uvicorn ghostwriter_agent.api.app:create_app --factory --loop asyncio:SelectorEventLoop
+```
+
 Calling the API (the token is `AGENT_API_TOKEN` from `.env`):
 
 ```bash

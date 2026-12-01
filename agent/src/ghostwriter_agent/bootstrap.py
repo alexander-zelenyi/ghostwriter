@@ -6,10 +6,11 @@ you change this file, not the core.
 """
 
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from ghostwriter_agent.adapters import (
     LLM_ERRORS,
@@ -35,10 +36,19 @@ async def build_agent_service(
         prompts=YamlPromptReader(settings.prompts_dir),
         owner_name=settings.owner_name,
     )
-    graph = build_graph(tools=DEFAULT_TOOLS, checkpointer=checkpointer or InMemorySaver())
-    yield AgentService(
-        graph=graph,
-        context=context,
-        processed_messages=InMemoryProcessedMessages(),
-        llm_errors=LLM_ERRORS,
-    )
+    async with AsyncExitStack() as stack:
+        if checkpointer is None:
+            if settings.database_url:
+                checkpointer = await stack.enter_async_context(
+                    AsyncPostgresSaver.from_conn_string(settings.database_url.get_secret_value())
+                )
+            else:
+                checkpointer = InMemorySaver()
+
+        graph = build_graph(tools=DEFAULT_TOOLS, checkpointer=checkpointer)
+        yield AgentService(
+            graph=graph,
+            context=context,
+            processed_messages=InMemoryProcessedMessages(),
+            llm_errors=LLM_ERRORS,
+        )

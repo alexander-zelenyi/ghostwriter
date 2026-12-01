@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     owner_name: str = Field(default="the account owner", validation_alias="OWNER_NAME")
     prompts_dir: Path = Field(default=Path("prompts"), validation_alias="PROMPTS_DIR")
     api_token: SecretStr = Field(min_length=32, validation_alias="AGENT_API_TOKEN")
+    database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
 
     @property
     def llm(self) -> LLMSettings:
