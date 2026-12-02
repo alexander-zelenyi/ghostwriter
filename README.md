@@ -14,7 +14,7 @@ the owner's behalf.
 | Directory | What it is                                         | Status      |
 |-----------|----------------------------------------------------|-------------|
 | `agent/`  | LangGraph ReAct agent with a human-in-the-loop step | in progress |
-| `bot/`    | Telegram bot that forwards messages to the agent    | planned     |
+| `bot/`    | Replies to business messages through the agent API | in progress |
 
 Each component is an independent Python project with its own dependencies and,
 later, its own Docker image; `docker-compose.yml` at the root will run them
@@ -53,3 +53,16 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env ghostwriter-agent
 ```
 
 See [agent/docs/architecture.md](agent/docs/architecture.md) for how the agent is built.
+
+## Bot quick start
+
+Start the agent HTTP API from `agent/` with `uv run fastapi dev`.
+In a second terminal, switch to `bot/` and copy `.env.example` to `.env`.
+Set `TELEGRAM_BOT_TOKEN` to the BotFather token, `TELEGRAM_OWNER_ID` to the
+business account owner's numeric user ID, and `AGENT_API_TOKEN` to the same
+value as in the agent settings. `AGENT_BASE_URL` defaults to `http://127.0.0.1:8000`.
+
+Enable business mode in BotFather, connect the bot in the owner's Telegram
+Business settings, grant reply access and select a test chat. Run
+`uv run ghostwriter-bot` and send text from the contact's account. The bot
+replies on behalf of the owner. Press Ctrl+C to stop polling.
