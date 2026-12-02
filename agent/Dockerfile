@@ -30,6 +30,7 @@ WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
 COPY prompts ./prompts
+COPY scripts/chat.py ./scripts/chat.py
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1

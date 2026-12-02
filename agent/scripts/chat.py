@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import subprocess
 import sys
 from contextlib import suppress
 from pathlib import Path
@@ -19,10 +20,14 @@ from ghostwriter_agent.core import QUIT_COMMAND
 
 
 def use_utf8_console() -> None:
-    """Keep Cyrillic text readable in Windows IDE consoles and redirected pipes."""
+    """Use UTF-8 for text streams and terminal line editing."""
     for stream in (sys.stdin, sys.stdout):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
+    if sys.platform == "linux" and sys.stdin.isatty():
+        # Let the terminal erase a whole UTF-8 character on Backspace.
+        with suppress(FileNotFoundError):
+            subprocess.run(["stty", "iutf8"], stdin=sys.stdin, check=False)
 
 
 def read_message(console: Console) -> str:
@@ -39,7 +44,12 @@ def read_message(console: Console) -> str:
 
 
 async def chat_loop(console: Console, service: AgentService) -> None:
-    thread_id = str(uuid4())
+    try:
+        thread_id = console.input("Thread ID (press Enter to generate one): ").strip()
+    except EOFError:
+        return
+    thread_id = thread_id or str(uuid4())
+    console.print(Text(f"Thread ID: {thread_id}"))
     while True:
         try:
             text = read_message(console)

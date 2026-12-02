@@ -42,6 +42,7 @@ async def build_agent_service(
                 checkpointer = await stack.enter_async_context(
                     AsyncPostgresSaver.from_conn_string(settings.database_url.get_secret_value())
                 )
+                await checkpointer.setup()
             else:
                 checkpointer = InMemorySaver()
 

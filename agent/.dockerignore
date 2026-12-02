@@ -3,5 +3,6 @@
 !pyproject.toml
 !uv.lock
 !src/
+!scripts/
 !prompts/
 **/__pycache__/

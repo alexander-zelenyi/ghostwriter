@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ghostwriter
+      POSTGRES_PASSWORD: local-password
+      POSTGRES_DB: ghostwriter
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: [ "CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "ghostwriter", "-d", "ghostwriter" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent:
+    build: ./agent
+    env_file:
+      - ./agent/.env
+    environment:
+      DATABASE_URL: "postgresql://ghostwriter:local-password@db:5432/ghostwriter"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  pgdata:
+
+
+
