@@ -56,6 +56,16 @@ async def test_duplicate_update_skips_agent_and_telegram(send_message, agent_api
     bot.send_message.assert_awaited_once()
 
 
+async def test_agent_timeout_retries_same_request_and_sends_once(send_message, agent_api, bot):
+    agent_api.first_result = httpx.ReadTimeout("Lost agent response")
+    await send_message()
+
+    first, second = agent_api.requests
+    assert first.url == second.url
+    assert first.content == second.content
+    bot.send_message.assert_awaited_once()
+
+
 async def test_send_timeout_suppresses_duplicate(send_message, agent_api, bot) -> None:
     async def timeout(**kwargs):
         raise TelegramNetworkError(
