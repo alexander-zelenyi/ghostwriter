@@ -4,9 +4,11 @@ import logging
 import httpx
 from aiogram import Bot
 from aiogram.enums import ChatType
+from aiogram.exceptions import TelegramNetworkError
 from aiogram.types import BusinessConnection, Message
 
 from .agent_client import AgentClient
+from .delivery_log import DeliveryLog
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +28,7 @@ async def on_message(
     agent: AgentClient,
     owner_id: int,
     connections: dict[str, BusinessConnection],
+    delivery_log: DeliveryLog,
 ) -> None:
     connection_id = message.business_connection_id
     sender = message.from_user
@@ -38,6 +41,10 @@ async def on_message(
         or sender.is_bot
         or message.sender_business_bot
     ):
+        return
+
+    key = (connection_id, message.chat.id, message.message_id)
+    if key in delivery_log:
         return
 
     connection = connections.get(connection_id)
@@ -72,6 +79,14 @@ async def on_message(
     if len(answer) > 4096:
         logger.warning("Agent reply exceeds Telegram limit for message %s", message.message_id)
         return
-    await bot.send_message(
-        chat_id=message.chat.id, business_connection_id=connection_id, text=answer
-    )
+    try:
+        await bot.send_message(
+            chat_id=message.chat.id, business_connection_id=connection_id, text=answer
+        )
+    except TelegramNetworkError as exc:
+        if not isinstance(exc.__cause__, TimeoutError):
+            raise
+        delivery_log.record(key, "unknown")
+        logger.warning("Telegram send timed out for message %s", message.message_id)
+        return
+    delivery_log.record(key, "sent")

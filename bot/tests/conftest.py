@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import BusinessConnection, Update
 
 from ghostwriter_bot.agent_client import AgentClient
+from ghostwriter_bot.delivery_log import DeliveryLog
 from ghostwriter_bot.handlers import on_connection, on_message
 from tests.fakes import FakeAgentAPI
 
@@ -52,6 +53,7 @@ def send_message(bot: AsyncMock, agent: AgentClient, connection: BusinessConnect
     dispatcher.business_connection.register(on_connection)
     dispatcher.business_message.register(on_message)
     connections = {}
+    delivery_log = DeliveryLog(capacity=2)
 
     async def send(sender_id: int = 20, message_id: int = 1) -> None:
         update = Update.model_validate(
@@ -68,7 +70,12 @@ def send_message(bot: AsyncMock, agent: AgentClient, connection: BusinessConnect
             }
         )
         await dispatcher.feed_update(
-            bot, update, agent=agent, owner_id=connection.user.id, connections=connections
+            bot,
+            update,
+            agent=agent,
+            owner_id=connection.user.id,
+            connections=connections,
+            delivery_log=delivery_log,
         )
 
     return send

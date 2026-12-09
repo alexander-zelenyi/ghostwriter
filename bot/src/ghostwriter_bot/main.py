@@ -6,6 +6,7 @@ from aiogram import Bot, Dispatcher
 
 from .agent_client import AgentClient
 from .config import Settings
+from .delivery_log import DeliveryLog
 from .handlers import on_connection, on_message
 
 
@@ -24,6 +25,7 @@ async def run() -> None:
             agent=AgentClient(http),
             owner_id=settings.telegram_owner_id,
             connections={},
+            delivery_log=DeliveryLog(),
             handle_as_tasks=False,
         )
 
