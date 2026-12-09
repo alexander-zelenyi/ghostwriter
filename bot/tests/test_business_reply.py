@@ -1,9 +1,18 @@
 import json
 import re
+from unittest.mock import AsyncMock, call
 
 import httpx
-from aiogram.exceptions import TelegramNetworkError
+import pytest
+from aiogram.exceptions import (
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+)
 from aiogram.methods import SendMessage
+
+from ghostwriter_bot import handlers
 
 
 async def test_delivers_reply_to_business_chat(send_message, bot, connection) -> None:
@@ -103,3 +112,79 @@ async def test_oldest_delivery_is_evicted(send_message, agent_api, bot) -> None:
         "1",
     ]
     assert bot.send_message.await_count == 4
+
+
+def rate_limit(seconds: int) -> TelegramRetryAfter:
+    return TelegramRetryAfter(
+        method=SendMessage(chat_id=20, text="Hello!"),
+        message="Too Many Requests",
+        retry_after=seconds,
+    )
+
+
+async def test_rate_limit_retries_ready_reply_once(
+    send_message, bot, connection, agent_api, monkeypatch
+):
+    sleep = AsyncMock()
+    monkeypatch.setattr(handlers, "sleep", sleep)
+    bot.send_message.side_effect = [rate_limit(5), None]
+    await send_message()
+    await send_message()
+
+    sleep.assert_awaited_once_with(5)
+    expected = call(chat_id=20, business_connection_id=connection.id, text="Hello!")
+    assert bot.send_message.await_args_list == [expected, expected]
+    assert len(agent_api.requests) == 1
+
+
+@pytest.mark.parametrize("delays", [[6], [1, 1]])
+async def test_stops_on_long_or_repeated_rate_limit(send_message, bot, monkeypatch, delays, caplog):
+    sleep = AsyncMock()
+    monkeypatch.setattr(handlers, "sleep", sleep)
+    bot.send_message.side_effect = [rate_limit(delay) for delay in delays]
+    await send_message()
+
+    assert bot.send_message.await_count == len(delays)
+    assert sleep.await_count == len(delays) - 1
+    assert "rate limit" in caplog.text
+
+
+async def test_timeout_on_rate_limit_retry_suppresses_duplicate(send_message, bot, agent_api):
+    timeout = TelegramNetworkError(method=SendMessage(chat_id=20, text="Hello!"), message="timeout")
+    timeout.__cause__ = TimeoutError()
+    bot.send_message.side_effect = [rate_limit(0), timeout]
+    await send_message()
+    await send_message()
+
+    assert bot.send_message.await_count == 2
+    assert len(agent_api.requests) == 1
+
+
+@pytest.mark.parametrize("error", [TelegramForbiddenError, TelegramBadRequest])
+async def test_rechecks_connection_after_rejection(send_message, bot, connection, agent_api, error):
+    method = SendMessage(chat_id=20, text="Hello!")
+    bot.send_message.side_effect = [rate_limit(0), error(method=method, message="Access denied")]
+    await send_message(message_id=1)
+
+    revoked_rights = connection.rights.model_copy(update={"can_reply": False})
+    bot.get_business_connection.return_value = connection.model_copy(
+        update={"rights": revoked_rights}
+    )
+    await send_message(message_id=2)
+
+    assert bot.get_business_connection.await_count == 2
+    assert len(agent_api.requests) == 1
+    assert bot.send_message.await_count == 2
+
+
+async def test_chat_rejection_allows_future_sends_if_rights_are_valid(send_message, bot, agent_api):
+    method = SendMessage(chat_id=20, text="Hello!")
+    bot.send_message.side_effect = [
+        TelegramForbiddenError(method=method, message="Forbidden"),
+        None,
+    ]
+    await send_message(message_id=1)
+    await send_message(message_id=2)
+
+    assert bot.get_business_connection.await_count == 2
+    assert len(agent_api.requests) == bot.send_message.await_count == 2

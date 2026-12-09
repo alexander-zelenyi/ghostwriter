@@ -1,16 +1,34 @@
 import hashlib
 import logging
+from asyncio import sleep
 
 import httpx
 from aiogram import Bot
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramNetworkError
+from aiogram.exceptions import (
+    TelegramBadRequest,
+    TelegramForbiddenError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+)
 from aiogram.types import BusinessConnection, Message
 
 from .agent_client import AgentClient
 from .delivery_log import DeliveryLog
 
 logger = logging.getLogger(__name__)
+MAX_SEND_RETRY_DELAY = 5  # Seconds that sequential polling may wait for flood control.
+
+
+async def _send_reply(bot: Bot, chat_id: int, connection_id: str, text: str) -> None:
+    for attempt in range(2):
+        try:
+            await bot.send_message(chat_id=chat_id, business_connection_id=connection_id, text=text)
+            return
+        except TelegramRetryAfter as exc:
+            if attempt == 1 or not 0 <= exc.retry_after <= MAX_SEND_RETRY_DELAY:
+                raise
+            await sleep(exc.retry_after)
 
 
 async def on_connection(
@@ -62,6 +80,7 @@ async def on_message(
     # Hash the opaque connection ID so the thread fits in one URL segment.
     connection_key = hashlib.sha256(connection_id.encode()).hexdigest()
     thread_id = f"{connection_key}-{message.chat.id}"
+
     try:
         answer = await agent.reply(thread_id, message.message_id, message.text)
     except httpx.HTTPStatusError as exc:
@@ -79,10 +98,22 @@ async def on_message(
     if len(answer) > 4096:
         logger.warning("Agent reply exceeds Telegram limit for message %s", message.message_id)
         return
+
     try:
-        await bot.send_message(
-            chat_id=message.chat.id, business_connection_id=connection_id, text=answer
+        await _send_reply(bot, message.chat.id, connection_id, answer)
+    except TelegramRetryAfter as exc:
+        logger.warning(
+            "Telegram rate limit prevented sending reply for message %s (retry after %ss)",
+            message.message_id,
+            exc.retry_after,
         )
+        return
+    except (TelegramForbiddenError, TelegramBadRequest) as exc:
+        connections.pop(connection_id, None)
+        logger.warning(
+            "Telegram rejected reply for message %s (%s)", message.message_id, type(exc).__name__
+        )
+        return
     except TelegramNetworkError as exc:
         if not isinstance(exc.__cause__, TimeoutError):
             raise
