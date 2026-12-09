@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 MAX_SEND_RETRY_DELAY = 5  # Seconds that sequential polling may wait for flood control.
 
 
-async def _send_reply(bot: Bot, chat_id: int, connection_id: str, text: str) -> None:
+async def _send_reply(bot: Bot, chat_id: int, connection_id: str | None, text: str) -> None:
     for attempt in range(2):
         try:
             await bot.send_message(chat_id=chat_id, business_connection_id=connection_id, text=text)
@@ -61,10 +61,6 @@ async def on_message(
     ):
         return
 
-    key = (connection_id, message.chat.id, message.message_id)
-    if key in delivery_log:
-        return
-
     connection = connections.get(connection_id)
     if connection is None:
         connection = await bot.get_business_connection(connection_id)
@@ -80,9 +76,39 @@ async def on_message(
     # Hash the opaque connection ID so the thread fits in one URL segment.
     connection_key = hashlib.sha256(connection_id.encode()).hexdigest()
     thread_id = f"{connection_key}-{message.chat.id}"
+    await _reply(message, message.text, thread_id, bot, agent, delivery_log, connections)
+
+
+async def on_direct_message(
+    message: Message, bot: Bot, agent: AgentClient, owner_id: int, delivery_log: DeliveryLog
+) -> None:
+    if (
+        message.chat.type != ChatType.PRIVATE
+        or message.from_user is None
+        or message.from_user.id != owner_id
+        or not message.text
+        or message.business_connection_id is not None
+    ):
+        return
+    await _reply(message, message.text, f"direct-{message.chat.id}", bot, agent, delivery_log)
+
+
+async def _reply(
+    message: Message,
+    text: str,
+    thread_id: str,
+    bot: Bot,
+    agent: AgentClient,
+    delivery_log: DeliveryLog,
+    connections: dict[str, BusinessConnection] | None = None,
+) -> None:
+    connection_id = message.business_connection_id
+    key = (connection_id, message.chat.id, message.message_id)
+    if key in delivery_log:
+        return
 
     try:
-        answer = await agent.reply(thread_id, message.message_id, message.text)
+        answer = await agent.reply(thread_id, message.message_id, text)
     except httpx.HTTPStatusError as exc:
         logger.warning(
             "Agent returned HTTP %s for message %s", exc.response.status_code, message.message_id
@@ -109,7 +135,8 @@ async def on_message(
         )
         return
     except (TelegramForbiddenError, TelegramBadRequest) as exc:
-        connections.pop(connection_id, None)
+        if connections is not None and connection_id is not None:
+            connections.pop(connection_id, None)
         logger.warning(
             "Telegram rejected reply for message %s (%s)", message.message_id, type(exc).__name__
         )

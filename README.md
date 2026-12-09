@@ -59,10 +59,14 @@ See [agent/docs/architecture.md](agent/docs/architecture.md) for how the agent i
 Start the agent HTTP API from `agent/` with `uv run fastapi dev`.
 In a second terminal, switch to `bot/` and copy `.env.example` to `.env`.
 Set `TELEGRAM_BOT_TOKEN` to the BotFather token, `TELEGRAM_OWNER_ID` to the
-business account owner's numeric user ID, and `AGENT_API_TOKEN` to the same
+owner's numeric Telegram user ID, and `AGENT_API_TOKEN` to the same
 value as in the agent settings. `AGENT_BASE_URL` defaults to `http://127.0.0.1:8000`.
 
-Enable business mode in BotFather, connect the bot in the owner's Telegram
-Business settings, grant reply access and select a test chat. Run
-`uv run ghostwriter-bot` and send text from the contact's account. The bot
-replies on behalf of the owner. Press Ctrl+C to stop polling.
+Run `uv run ghostwriter-bot`. From the owner's account, open the bot's
+private chat and send a text message. Only the configured owner can use
+this chat. It works without a Telegram Business connection and has its own conversation history.
+
+To also reply on behalf of the owner, enable business mode in BotFather,
+connect the bot in the owner's Telegram Business settings, grant reply access
+and select a test chat. Send text from the contact's account to test a business reply.
+Press Ctrl+C to stop polling.

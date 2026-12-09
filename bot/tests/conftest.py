@@ -3,12 +3,12 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from aiogram import Bot, Dispatcher
+from aiogram import Bot
 from aiogram.types import BusinessConnection, Update
 
 from ghostwriter_bot.agent_client import AgentClient
 from ghostwriter_bot.delivery_log import DeliveryLog
-from ghostwriter_bot.handlers import on_connection, on_message
+from ghostwriter_bot.main import create_dispatcher
 from tests.fakes import FakeAgentAPI
 
 
@@ -48,13 +48,26 @@ def bot(connection: BusinessConnection) -> AsyncMock:
 
 
 @pytest.fixture
-def send_message(bot: AsyncMock, agent: AgentClient, connection: BusinessConnection):
-    dispatcher = Dispatcher()
-    dispatcher.business_connection.register(on_connection)
-    dispatcher.business_message.register(on_message)
+def feed_update(bot: AsyncMock, agent: AgentClient, connection: BusinessConnection):
+    dispatcher = create_dispatcher()
     connections = {}
     delivery_log = DeliveryLog(capacity=2)
 
+    async def feed(update: Update) -> None:
+        await dispatcher.feed_update(
+            bot,
+            update,
+            agent=agent,
+            owner_id=connection.user.id,
+            connections=connections,
+            delivery_log=delivery_log,
+        )
+
+    return feed
+
+
+@pytest.fixture
+def send_message(feed_update, connection: BusinessConnection):
     async def send(sender_id: int = 20, message_id: int = 1) -> None:
         update = Update.model_validate(
             {
@@ -69,13 +82,6 @@ def send_message(bot: AsyncMock, agent: AgentClient, connection: BusinessConnect
                 },
             }
         )
-        await dispatcher.feed_update(
-            bot,
-            update,
-            agent=agent,
-            owner_id=connection.user.id,
-            connections=connections,
-            delivery_log=delivery_log,
-        )
+        await feed_update(update)
 
     return send

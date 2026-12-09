@@ -1,7 +1,7 @@
 from collections import OrderedDict
 from typing import Literal
 
-type MessageKey = tuple[str, int, int]  # Business connection, chat, incoming message.
+type MessageKey = tuple[str | None, int, int]  # Optional business connection, chat, message.
 type DeliveryOutcome = Literal["sent", "unknown"]
 
 
